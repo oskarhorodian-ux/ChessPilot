@@ -950,3 +950,5 @@ pub fn auto_play(
         )?;
     }
 }
+
+// CI trigger: no runtime behavior change.

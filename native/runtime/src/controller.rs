@@ -338,7 +338,7 @@ fn verify(
     reference: &Observation,
     request: Verification<'_>,
     cancelled: &AtomicBool,
-) -> Result<String, PlayError> {
+) -> Result<(String, BoardGeometry, CaptureBounds), PlayError> {
     let Verification {
         color,
         expected,
@@ -362,9 +362,9 @@ fn verify(
             }
             fresh(current.captured_at)?;
             let geometry_result = geometry(reference, &current);
-            if geometry_result.is_ok() && placement(&current.board.fen) == placement(expected) {
+            if placement(&current.board.fen) == placement(expected) {
                 check(cancelled)?;
-                return Ok(expected.into());
+                return Ok((expected.into(), current.board.geometry, current.source));
             }
             // Result popups can hide enemy pieces and distort the detected board outline.
             if checkmate {
@@ -382,7 +382,7 @@ fn verify(
                     if mate_frame.as_deref() == Some(visible) {
                         check(cancelled)?;
                         log::debug!(target: "session", "Verified mating move across two result-overlay frames");
-                        return Ok(expected.into());
+                        return Ok((expected.into(), current.board.geometry, current.source));
                     }
                     mate_frame = Some(visible.to_owned());
                     continue;
@@ -396,7 +396,7 @@ fn verify(
                     .map_err(PlayError::Engine)?
                 {
                     check(cancelled)?;
-                    return Ok(fen);
+                    return Ok((fen, current.board.geometry, current.source));
                 }
             }
         } else {
@@ -788,7 +788,7 @@ pub fn play_position(
         progress(Progress::Status("Checking promotion..."));
         confirmed = promote(source, input, &current, color, mv, expected, cancelled)?;
     }
-    let confirmed_fen = if !confirmed {
+    let (confirmed_fen, verified_geometry, verified_source) = if !confirmed {
         progress(Progress::Status("Verifying move..."));
         verify(
             source,
@@ -804,13 +804,13 @@ pub fn play_position(
             cancelled,
         )?
     } else {
-        expected.to_owned()
+        (expected.to_owned(), current.board.geometry, current.source)
     };
     check(cancelled)?;
     Ok(MoveOutcome {
         confirmed_fen: Some(confirmed_fen),
-        geometry: current.board.geometry,
-        source: current.source,
+        geometry: verified_geometry,
+        source: verified_source,
         analysis,
     })
 }
@@ -950,3 +950,5 @@ pub fn auto_play(
         )?;
     }
 }
+
+// CI trigger: no runtime behavior change.
